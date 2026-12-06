@@ -14,6 +14,23 @@ python backend/server.py            # http://127.0.0.1:8000
 Open it in Chrome or Edge. Install on a phone from the browser menu ("Add to Home screen") for an app-like experience on Android and iPhone.
 Share a language link, e.g. `http://host/?lang=hi` (hi, mr, en).
 
+## Deploy on Google Cloud Run
+
+The repo already has a `Dockerfile`. Cloud Run sets `PORT` itself and terminates HTTPS, so the microphone, GPS, QR links and install-to-home-screen all work on the `*.run.app` URL.
+
+```bash
+gcloud config set project YOUR_PROJECT_ID
+gcloud run deploy kaam-setu --source . --region asia-south1 \
+  --allow-unauthenticated --max-instances 1 --min-instances 1 \
+  --memory 512Mi --set-env-vars KS_SEED=1
+```
+
+- `--max-instances 1`: the database is a SQLite file on the instance disk. Two instances would each have their own copy.
+- `--min-instances 1`: keeps the instance warm so demo data is not reset by scale-to-zero while judges test. Remove it to save cost.
+- `KS_SEED=1`: loads the demo workers and jobs (login PIN `1234`).
+- Optional: add `GEMINI_API_KEY=...` to `--set-env-vars` to use Gemini for text understanding.
+- **Limitation:** Cloud Run disk is temporary. Registrations and uploads are lost when the instance restarts or is redeployed. For permanent data, use Cloud SQL (PostgreSQL) for records and a Cloud Storage bucket for uploads.
+
 ## Launching for real (not a demo)
 
 - **Database:** SQLite (WAL mode, transactional) in `data/kaamsetu.sqlite3`. Demo workers and jobs are seeded only for first start. For production set `KS_SEED=0` to begin empty. Back up the `data/` folder (database + uploads).
