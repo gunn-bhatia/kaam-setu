@@ -11,6 +11,17 @@ pip install -r requirements.txt     # only dependency: segno (QR codes)
 python backend/server.py            # http://127.0.0.1:8000
 ```
 
+Open it in Chrome or Edge. Install on a phone from the browser menu ("Add to Home screen") for an app-like experience on Android and iPhone.
+Share a language link, e.g. `http://host/?lang=hi` (hi, mr, en).
+
+## Launching for real (not a demo)
+
+- **Database:** SQLite (WAL mode, transactional) in `data/kaamsetu.sqlite3`. Demo workers and jobs are seeded only for first start. For production set `KS_SEED=0` to begin empty. Back up the `data/` folder (database + uploads).
+- **Docker:** `docker build -t kaamsetu .` then `docker run -p 8000:8000 -v kaamsetu-data:/app/data kaamsetu` (starts empty).
+- **HTTPS:** put it behind a reverse proxy (Caddy / nginx / a platform like Render or Railway) so the microphone, GPS and install-to-home-screen work. Browsers require HTTPS for these on any non-localhost address. Set `X-Forwarded-Proto: https` at the proxy so QR links use https.
+- **Health check:** `GET /api/health`.
+- **Before real users:** replace PIN login with SMS OTP, replace the demo ID check with DigiLocker, and move to PostgreSQL if you run more than one server instance.
+
 Demo accounts (PIN `1234`): worker `9000000001`, customer `9100000001`.
 Optional: set `GEMINI_API_KEY` to use Gemini for text understanding. Without it, everything runs on the built-in offline engine.
 API smoke test (40 checks, server must be running): `python tests/smoke_test.py`
@@ -48,7 +59,8 @@ PINs hashed with scrypt; login lockout after 5 failures; contact numbers shown o
 
 - ID verification is a **demo** (last 4 digits). Production: DigiLocker / Aadhaar offline eKYC.
 - Phone + PIN login; replace with OTP via SMS gateway.
-- JSON file storage, single instance. Move to PostgreSQL for scale.
+- SQLite, single instance. Move to PostgreSQL for multi-server scale.
+- Hindi and Marathi cover the whole interface and server messages. User-written content (bios, job text) and the skill-check questions stay in the language they were written in.
 - Wage bands are illustrative, not legal minimum wages. Use state-notified rates.
 - City list is limited to 15 cities for distance maths; add a geocoder for all of India.
 - Real-time chat is not built; contact is by phone number or enquiry notification.

@@ -4,6 +4,7 @@ import hmac
 import json
 import os
 import secrets
+import sqlite3
 import threading
 import time
 
@@ -38,25 +39,55 @@ def worker_code():
     return "KS-" + "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(6))
 
 
+SQLITE_PATH = os.environ.get("KS_DB", os.path.join(DATA_DIR, "kaamsetu.sqlite3"))
+
+
 class DB:
+    """SQLite-backed store (ACID, WAL, crash-safe). Rows are JSON documents, one table per collection.
+
+    Reads are served from an in-memory cache loaded at start; save() writes only the rows that
+    changed, in one transaction. Fine for a single instance up to tens of thousands of records.
+    For multi-instance scale, replace this class with PostgreSQL; the handlers only use col()/save().
+
+    KS_SEED=0 starts with an empty database (production). Default seeds demo workers and jobs.
+    """
+
     def __init__(self):
         os.makedirs(DATA_DIR, exist_ok=True)
-        if os.path.exists(DB_PATH):
-            with open(DB_PATH, encoding="utf-8") as f:
-                self.d = json.load(f)
-            for c in COLLECTIONS:
-                self.d.setdefault(c, {})
-        else:
-            self.d = {c: {} for c in COLLECTIONS}
-            self._seed()
+        self.conn = sqlite3.connect(SQLITE_PATH, check_same_thread=False)
+        self.conn.execute("PRAGMA journal_mode=WAL")
+        self.conn.execute("PRAGMA synchronous=NORMAL")
+        self.d = {c: {} for c in COLLECTIONS}
+        self._snap = {c: {} for c in COLLECTIONS}
+        for c in COLLECTIONS:
+            self.conn.execute(f"CREATE TABLE IF NOT EXISTS {c} (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
+            for rid, data in self.conn.execute(f"SELECT id, data FROM {c}"):
+                self.d[c][rid] = json.loads(data)
+                self._snap[c][rid] = data
+        if not self.d["users"]:
+            if os.path.exists(DB_PATH):  # one-time migration from the old JSON file
+                with open(DB_PATH, encoding="utf-8") as f:
+                    old = json.load(f)
+                for c in COLLECTIONS:
+                    self.d[c] = old.get(c, {})
+            elif os.environ.get("KS_SEED", "1") != "0":
+                self._seed()
             self.save()
 
     def save(self):
         with LOCK:
-            tmp = DB_PATH + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(self.d, f, ensure_ascii=False)
-            os.replace(tmp, DB_PATH)
+            cur = self.conn.cursor()
+            for c in COLLECTIONS:
+                snap, rows = self._snap[c], self.d[c]
+                for rid, obj in rows.items():
+                    s = json.dumps(obj, ensure_ascii=False, sort_keys=True)
+                    if snap.get(rid) != s:
+                        cur.execute(f"INSERT OR REPLACE INTO {c} (id, data) VALUES (?, ?)", (rid, s))
+                        snap[rid] = s
+                for rid in [r for r in snap if r not in rows]:
+                    cur.execute(f"DELETE FROM {c} WHERE id = ?", (rid,))
+                    del snap[rid]
+            self.conn.commit()
 
     def col(self, name):
         return self.d[name]

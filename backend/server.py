@@ -22,6 +22,7 @@ try:
 except ImportError:  # QR is the only optional dependency
     segno = None
 
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 PUBLIC = os.path.join(ROOT, "public")
 UPLOADS = os.path.join(ROOT, "data", "uploads")
 os.makedirs(UPLOADS, exist_ok=True)
@@ -119,6 +120,10 @@ def h_meta(h, p, q, b, u):
     m = knowledge.meta()
     m["ai_engine"] = "gemini" if ai.GEMINI_KEY else "offline"
     return m
+
+
+def h_health(h, p, q, b, u):
+    return {"ok": True, "users": len(db.col("users"))}
 
 
 def h_stats(h, p, q, b, u):
@@ -593,7 +598,7 @@ def h_read_notes(h, p, q, b, u):
 R = lambda pat: re.compile("^" + pat + "$")
 ROUTES = {
     "GET": [
-        (R(r"/api/meta"), h_meta), (R(r"/api/stats"), h_stats), (R(r"/api/me"), h_me),
+        (R(r"/api/meta"), h_meta), (R(r"/api/health"), h_health), (R(r"/api/stats"), h_stats), (R(r"/api/me"), h_me),
         (R(r"/api/workers"), h_workers), (R(r"/api/workers/([\w-]+)/qr\.svg"), h_worker_qr),
         (R(r"/api/workers/([\w-]+)"), h_worker), (R(r"/api/jobs"), h_jobs), (R(r"/api/jobs/(\w+)"), h_job),
         (R(r"/api/dashboard"), h_dashboard), (R(r"/api/quiz"), h_quiz_get),
