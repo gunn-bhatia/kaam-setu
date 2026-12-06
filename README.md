@@ -13,7 +13,7 @@ python backend/server.py            # http://127.0.0.1:8000
 
 Demo accounts (PIN `1234`): worker `9000000001`, customer `9100000001`.
 Optional: set `GEMINI_API_KEY` to use Gemini for text understanding. Without it, everything runs on the built-in offline engine.
-API smoke test (27 checks): `python tests/smoke_test.py`
+API smoke test (40 checks, server must be running): `python tests/smoke_test.py`
 
 ## The idea: AI where it helps, humans where it matters
 
@@ -24,6 +24,11 @@ API smoke test (27 checks): `python tests/smoke_test.py`
 | Customers can't judge quality | Before/after portfolio, side-by-side worker comparison. |
 | Workers get matched blindly | **Explainable matching**: trade, skills, distance, availability, trust. Each match says why ("Same city · 2 of 3 skills"). |
 | Low wages / unsafe sites | **Fair-wage check** against indicative trade bands and a visible safety-gear and payment-terms label on every job. |
+| "Can they really do the job?" | **Skill check**: 4 practical questions per trade (answers kept server-side, 10-minute retry cooldown). Passing adds a badge and trust points. |
+| Proof of work beyond photos | **Short video** clips (MP4/WebM, 8 MB, container signature checked) next to before/after photos. |
+| Finding someone close by | **Near me**: browser GPS, workers within 100 km, nearest first. |
+| No employment record | **Digital work history**: every job completed through the platform, with customer and rating. |
+| Unsafe or unpaid jobs | Workers can **report a job**. Three distinct reports flag it publicly and notify the poster. |
 | No identity beyond word of mouth | **QR identity card** (printable). One scan opens the portfolio. |
 | Customers write jobs in plain words | AI fills the job form from a sentence ("painter Pune 6 din Rs 900"). |
 
@@ -46,4 +51,5 @@ PINs hashed with scrypt; login lockout after 5 failures; contact numbers shown o
 - JSON file storage, single instance. Move to PostgreSQL for scale.
 - Wage bands are illustrative, not legal minimum wages. Use state-notified rates.
 - City list is limited to 15 cities for distance maths; add a geocoder for all of India.
-- Video upload, real-time chat and an in-app skill assessment are not built yet.
+- Real-time chat is not built; contact is by phone number or enquiry notification.
+- The skill check questions are English only and a small bank. Videos are stored on local disk.

@@ -75,5 +75,34 @@ check("customer confirms project after completed job", call(f"/api/projects/{pid
 check("XSS stored as data, not executed server side", call("/api/profile", "POST", {"bio": "<script>alert(1)</script>"}, wt)[0] == 200)
 check("static index served", call("/", raw=True)[0] == 200)
 check("path traversal blocked", call("/..%2f..%2fbackend/server.py", raw=True)[0] in (404, 400))
+# ---- v2 features
+import base64
+import os
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend"))
+from knowledge import QUIZ  # noqa: E402
+
+near = call("/api/workers?lat=18.52&lng=73.85&radius=50")[1]
+check("near-me returns only Pune-area workers, nearest first", near and all(x["city"] == "Pune" for x in near) and near[0]["distance_km"] <= 5)
+check("near-me radius filters out far cities", all(x["city"] != "Mumbai" for x in near))
+check("history shows completed job", len(call("/api/workers/" + code)[1]["history"]) == 1)
+
+fake = "data:video/mp4;base64," + base64.b64encode(b"not a video at all").decode()
+check("fake video rejected", call("/api/upload", "POST", {"data": fake}, wt)[0] == 400)
+ok_mp4 = "data:video/mp4;base64," + base64.b64encode(b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64).decode()
+s, up = call("/api/upload", "POST", {"data": ok_mp4}, wt)
+check("valid mp4 signature accepted", s == 200 and up["url"].endswith(".mp4"))
+check("project with video", call("/api/projects", "POST", {"title": "With video", "video": up["url"]}, wt)[0] == 200)
+check("project rejects external media URL", call("/api/projects", "POST", {"title": "Bad", "video": "http://evil.com/x.mp4"}, wt)[0] == 400)
+
+qs_ = call("/api/quiz", token=wt)[1]
+check("quiz hides answers", "answer" not in json.dumps(qs_) and len(qs_["questions"]) == 4)
+wrong = [(x[2] + 1) % 4 for x in QUIZ["painter"]]
+check("wrong answers fail", call("/api/quiz", "POST", {"answers": wrong}, wt)[1].get("passed") is False)
+check("retry cooldown enforced", call("/api/quiz", "POST", {"answers": wrong}, wt)[0] == 429)
+
+s, j2 = call("/api/jobs", "POST", {"title": "Risky job", "trade": "painter", "city": "Pune", "budget_per_day": 900}, ct)
+check("worker can report a job", call(f"/api/jobs/{j2['id']}/report", "POST", {"reason": "unsafe"}, wt)[0] == 200)
+check("duplicate report blocked", call(f"/api/jobs/{j2['id']}/report", "POST", {"reason": "unsafe"}, wt)[0] == 409)
+check("customer cannot report", call(f"/api/jobs/{j2['id']}/report", "POST", {"reason": "unsafe"}, ct)[0] == 403)
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

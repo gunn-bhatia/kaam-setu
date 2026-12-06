@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import ai  # noqa: E402
 import knowledge  # noqa: E402
-from knowledge import CITIES, TRADES  # noqa: E402
+from knowledge import CITIES, QUIZ, TRADES  # noqa: E402
 from store import DB, LOCK, ROOT, check_pin, hash_pin, new_id, now, worker_code  # noqa: E402
 
 try:
@@ -26,7 +26,8 @@ PUBLIC = os.path.join(ROOT, "public")
 UPLOADS = os.path.join(ROOT, "data", "uploads")
 os.makedirs(UPLOADS, exist_ok=True)
 db = DB()
-MAX_BODY = 4 * 1024 * 1024
+MAX_BODY = 12 * 1024 * 1024  # fits an 8 MB video after base64
+MAX_VIDEO = 8 * 1024 * 1024
 FAILS = {}  # phone -> (count, locked_until)
 
 
@@ -67,9 +68,19 @@ def worker_card(w, viewer=None, full=False):
     c["projects_count"] = len(projects)
     c["cover"] = next((p["after"] for p in sorted(projects, key=lambda p: -p["created"]) if p.get("after")), "")
     c["completed_jobs"] = done
+    c["skill_checked"] = bool(w.get("skill_checked"))
     if viewer:  # contact details only for signed-in users
         c["phone"] = w.get("phone")
     if full:
+        hist = []  # digital work history: every job this worker completed, with the customer's rating
+        for a in db.col("applications").values():
+            if a["worker_id"] == w["id"] and a["status"] == "completed":
+                j = db.col("jobs").get(a["job_id"])
+                rv = next((r for r in reviews if r.get("job_id") == a["job_id"]), None)
+                if j:
+                    hist.append({"job_title": j["title"], "trade": j["trade"], "city": j["city"], "by": db.col("users").get(j["owner_id"], {}).get("name", ""),
+                                 "days": j.get("duration_days"), "rating": rv["rating"] if rv else None, "date": rv["created"] if rv else a["created"]})
+        c["history"] = sorted(hist, key=lambda x: -x["date"])
         c["projects"] = sorted(projects, key=lambda p: -p["created"])
         c["reviews"] = sorted(reviews, key=lambda r: -r["created"])
     return c
@@ -93,6 +104,7 @@ def job_view(j, viewer=None):
     v["owner_kind"] = owner.get("kind", "")
     v["wage_check"] = ai.wage_check(j["trade"], j.get("budget_per_day"))
     v["applicants"] = sum(1 for a in db.col("applications").values() if a["job_id"] == j["id"])
+    v["reports"] = len({r["worker_id"] for r in db.col("reports").values() if r["job_id"] == j["id"]})
     return v
 
 
@@ -232,11 +244,18 @@ def h_verify(h, p, q, b, u):
 
 def h_upload(h, p, q, b, u):
     need(u, "Sign in first", 401)
-    m = re.fullmatch(r"data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)", b.get("data") or "")
-    need(m, "Only JPEG, PNG or WebP images")
+    data = b.get("data") or ""
+    m = re.fullmatch(r"data:(image/(?:jpeg|png|webp)|video/(?:mp4|webm));base64,([A-Za-z0-9+/=]+)", data)
+    need(m, "Only JPEG/PNG/WebP images or MP4/WebM video")
+    kind, ext = m.group(1).split("/")
     raw = base64.b64decode(m.group(2))
-    need(len(raw) <= 2 * 1024 * 1024, "Image too large (max 2 MB)")
-    name = secrets.token_hex(8) + "." + ("jpg" if m.group(1) == "jpeg" else m.group(1))
+    if kind == "video":
+        need(len(raw) <= MAX_VIDEO, "Video too large (max 8 MB). Record a short clip.")
+        head = raw[:16]  # sanity-check container signature so a renamed file is not accepted
+        need((ext == "mp4" and b"ftyp" in head) or (ext == "webm" and head.startswith(b"\x1a\x45\xdf\xa3")), "File is not a valid video")
+    else:
+        need(len(raw) <= 2 * 1024 * 1024, "Image too large (max 2 MB)")
+    name = secrets.token_hex(8) + "." + ("jpg" if ext == "jpeg" else ext)
     with open(os.path.join(UPLOADS, name), "wb") as f:
         f.write(raw)
     return {"url": "/uploads/" + name}
@@ -248,6 +267,12 @@ def h_workers(h, p, q, b, u):
     min_exp = int(g("min_exp") or 0) if g("min_exp").isdigit() else 0
     only_avail = g("available") == "1"
     only_ver = g("verified") == "1"
+    try:
+        lat, lng = float(g("lat")), float(g("lng"))
+        radius = float(g("radius") or 100)
+        geo = -90 <= lat <= 90 and -180 <= lng <= 180
+    except ValueError:
+        geo = False
     out = []
     for w in workers():
         if not w.get("trade"):
@@ -264,8 +289,15 @@ def h_workers(h, p, q, b, u):
         c = worker_card(w, viewer=u)
         if city:
             c["distance_km"] = round(ai.city_distance(w["city"], city) or 0) if w["city"] != city else 0
+        if geo:  # "near me": distance from the phone's GPS position to the worker's city
+            if w["city"] not in CITIES:
+                continue
+            d = ai.haversine_km(lat, lng, *CITIES[w["city"]][:2])
+            if d > radius:
+                continue
+            c["distance_km"] = round(d)
         out.append(c)
-    sort = g("sort") or "trust"
+    sort = "distance" if geo and not g("sort") else (g("sort") or "trust")
     keys = {"trust": lambda c: -c["trust"]["score"], "experience": lambda c: -(c["experience_years"] or 0),
             "rating": lambda c: -c["trust"]["avg_rating"], "distance": lambda c: c.get("distance_km", 9999)}
     out.sort(key=keys.get(sort, keys["trust"]))
@@ -296,14 +328,15 @@ def h_add_project(h, p, q, b, u):
     need(u and u["role"] == "worker", "Workers only", 403)
     title = clip(b.get("title"), 80)
     need(len(title) >= 3, "Give the project a title")
-    for k in ("before", "after"):
-        need(not b.get(k) or str(b[k]).startswith("/uploads/"), "Bad image")
+    for k in ("before", "after", "video"):
+        need(not b.get(k) or re.fullmatch(r"/uploads/[0-9a-f]{16}\.\w{3,4}", str(b[k])), "Bad media")
     pid = new_id("p")
     with LOCK:
         db.col("projects")[pid] = {
             "id": pid, "worker_id": u["id"], "title": title, "trade": u.get("trade", ""),
             "description": clip(b.get("description"), 500), "tags": [clip(t, 30) for t in (b.get("tags") or [])][:6],
-            "before": b.get("before") or "", "after": b.get("after") or "", "created": now(), "verified": False}
+            "before": b.get("before") or "", "after": b.get("after") or "", "video": b.get("video") or "",
+            "created": now(), "verified": False}
         db.save()
     return db.col("projects")[pid]
 
@@ -476,6 +509,52 @@ def h_complete(h, p, q, b, u):
     return a
 
 
+REPORT_REASONS = ("unsafe", "unpaid", "low_wage", "fake", "harassment")
+
+
+def h_report(h, p, q, b, u):
+    """Workers can flag unsafe / unfair jobs. Three distinct reports mark the job publicly for review."""
+    need(u and u["role"] == "worker", "Only workers can report a job", 403)
+    j = db.col("jobs").get(p[0])
+    need(j, "Job not found", 404)
+    need(b.get("reason") in REPORT_REASONS, "Choose a reason")
+    with LOCK:
+        need(not any(r["job_id"] == j["id"] and r["worker_id"] == u["id"] for r in db.col("reports").values()), "You already reported this job", 409)
+        rid = new_id("rp")
+        db.col("reports")[rid] = {"id": rid, "job_id": j["id"], "worker_id": u["id"], "reason": b["reason"], "note": clip(b.get("note"), 200), "created": now()}
+        n = len({r["worker_id"] for r in db.col("reports").values() if r["job_id"] == j["id"]})
+        if n == 3:
+            notify(j["owner_id"], f"Your job '{j['title']}' was reported by several workers. Please check pay and safety terms.", f"#/job/{j['id']}")
+        db.save()
+    return {"ok": True}
+
+
+def h_quiz_get(h, p, q, b, u):
+    need(u and u["role"] == "worker", "Workers only", 403)
+    need(u.get("trade") in QUIZ, "Set your trade first")
+    return {"trade": u["trade"], "pass_mark": 3, "passed": bool(u.get("skill_checked")),
+            "questions": [{"q": x[0], "options": x[1]} for x in QUIZ[u["trade"]]]}
+
+
+def h_quiz_submit(h, p, q, b, u):
+    need(u and u["role"] == "worker", "Workers only", 403)
+    qs = QUIZ.get(u.get("trade"))
+    need(qs, "Set your trade first")
+    last = u.get("quiz_last", 0)
+    need(now() - last > 600, "Please wait 10 minutes before trying again.", 429)
+    ans = b.get("answers")
+    need(isinstance(ans, list) and len(ans) == len(qs), "Answer all questions")
+    score = sum(1 for a, x in zip(ans, qs) if a == x[2])
+    with LOCK:
+        u["quiz_last"] = now()
+        passed = score >= 3
+        if passed:
+            u["skill_checked"] = True
+            notify(u["id"], f"You passed the {u['trade']} skill check ({score}/{len(qs)}). Trust score updated.", "#/dash")
+        db.save()
+    return {"score": score, "total": len(qs), "passed": passed}
+
+
 def h_dashboard(h, p, q, b, u):
     need(u, "Sign in first", 401)
     notes = sorted([n for n in db.col("notifications").values() if n["user_id"] == u["id"]], key=lambda n: -n["created"])[:30]
@@ -517,7 +596,7 @@ ROUTES = {
         (R(r"/api/meta"), h_meta), (R(r"/api/stats"), h_stats), (R(r"/api/me"), h_me),
         (R(r"/api/workers"), h_workers), (R(r"/api/workers/([\w-]+)/qr\.svg"), h_worker_qr),
         (R(r"/api/workers/([\w-]+)"), h_worker), (R(r"/api/jobs"), h_jobs), (R(r"/api/jobs/(\w+)"), h_job),
-        (R(r"/api/dashboard"), h_dashboard),
+        (R(r"/api/dashboard"), h_dashboard), (R(r"/api/quiz"), h_quiz_get),
     ],
     "POST": [
         (R(r"/api/auth/register"), h_register), (R(r"/api/auth/login"), h_login), (R(r"/api/auth/logout"), h_logout), (R(r"/api/me/lang"), h_set_lang),
@@ -525,7 +604,7 @@ ROUTES = {
         (R(r"/api/profile"), h_update_profile), (R(r"/api/verify"), h_verify), (R(r"/api/upload"), h_upload),
         (R(r"/api/projects"), h_add_project), (R(r"/api/projects/(\w+)/verify"), h_verify_project),
         (R(r"/api/workers/([\w-]+)/enquire"), h_enquire), (R(r"/api/jobs"), h_post_job),
-        (R(r"/api/jobs/(\w+)/apply"), h_apply), (R(r"/api/applications/(\w+)/status"), h_app_status),
+        (R(r"/api/jobs/(\w+)/apply"), h_apply), (R(r"/api/jobs/(\w+)/report"), h_report), (R(r"/api/quiz"), h_quiz_submit), (R(r"/api/applications/(\w+)/status"), h_app_status),
         (R(r"/api/applications/(\w+)/complete"), h_complete), (R(r"/api/notifications/read"), h_read_notes),
     ],
     "DELETE": [(R(r"/api/projects/(\w+)"), h_del_project)],

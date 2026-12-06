@@ -187,11 +187,12 @@ def trust_score(w, projects, reviews, completed_jobs):
     verified_projects = sum(1 for p in projects if p.get("verified"))
     parts = [
         ("Profile completeness", 10 if all(w.get(k) for k in ("trade", "city", "bio")) and w.get("skills") else 4, 10),
-        ("ID verified", 25 if w.get("id_verified") else 0, 25),
-        ("Portfolio (photos)", min(15, 5 * len(projects)), 15),
+        ("ID verified", 20 if w.get("id_verified") else 0, 20),
+        ("Portfolio (photos / videos)", min(15, 5 * len(projects)), 15),
         ("Customer-confirmed work", min(10, 5 * verified_projects), 10),
         ("Ratings (weighted by count)", round(bayes / 5 * 25) if n else 0, 25),
-        ("Completed jobs", min(15, 5 * completed_jobs), 15),
+        ("Completed jobs", min(10, 5 * completed_jobs), 10),
+        ("Skill check passed", 10 if w.get("skill_checked") else 0, 10),
     ]
     total = sum(p[1] for p in parts)
     badge = "Trusted Pro" if total >= 75 else "Rising" if total >= 45 else "New"

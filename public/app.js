@@ -115,8 +115,9 @@ async function viewSearch(params) {
     <div><label>${t('exp')} ≥</label><input name="min_exp" type="number" min="0" max="60" value="${esc(p.min_exp)}"></div>
     <div><label>Sort</label><select name="sort"><option value="trust" ${sel('sort', 'trust')}>${t('trust')}</option><option value="experience" ${sel('sort', 'experience')}>${t('exp')}</option><option value="rating" ${sel('sort', 'rating')}>★</option><option value="distance" ${sel('sort', 'distance')}>km</option></select></div>
     <div><label><input type="checkbox" name="available" value="1" ${p.available ? 'checked' : ''}>${t('available')}</label><label><input type="checkbox" name="verified" value="1" ${p.verified ? 'checked' : ''}>${t('verified')}</label><label><input type="checkbox" name="near" value="1" ${p.near ? 'checked' : ''}>+150 km</label></div>
-    <button class="btn">${t('search')}</button>
-  </form><div class="grid" id="res">…</div>`);
+    <input type="hidden" name="lat" value="${esc(p.lat)}"><input type="hidden" name="lng" value="${esc(p.lng)}">
+    <div class="row"><button class="btn">${t('search')}</button><button type="button" class="btn alt" data-act="nearme">📍 Near me</button></div>
+  </form>${p.lat ? `<p class="note small">📍 Showing workers within 100 km of your location, nearest first. <a href="#/search">Clear</a></p>` : ''}<div class="grid" id="res">…</div>`);
   const ws = await api('/workers?' + qs(p));
   $('#res').innerHTML = ws.length ? ws.map(w => workerCard(w)).join('') : `<p class="mute">${t('no_results')}</p>`;
 }
@@ -127,7 +128,7 @@ function trustPanel(tr) {
 }
 function projectBlock(p, own, w) {
   const hasBA = p.before && p.after;
-  const media = hasBA ? `<div class="ba"><img src="${esc(p.before)}" alt="Before" loading="lazy"><img src="${esc(p.after)}" alt="After" loading="lazy"><span>${t('before')}</span><span>${t('after')}</span></div>`
+  const media = p.video ? `<video controls preload="metadata" playsinline src="${esc(p.video)}" style="width:100%;border-radius:12px;max-height:240px;background:#000"></video>` + (hasBA ? `<div class="ba" style="margin-top:4px"><img src="${esc(p.before)}" alt="Before" loading="lazy"><img src="${esc(p.after)}" alt="After" loading="lazy"><span>${t('before')}</span><span>${t('after')}</span></div>` : '') : hasBA ? `<div class="ba"><img src="${esc(p.before)}" alt="Before" loading="lazy"><img src="${esc(p.after)}" alt="After" loading="lazy"><span>${t('before')}</span><span>${t('after')}</span></div>`
     : p.after || p.before ? `<div class="ba one"><img src="${esc(p.after || p.before)}" alt="${esc(p.title)}" loading="lazy"></div>`
     : `<div class="ph" style="background:linear-gradient(135deg,${GRAD[w.trade] || '#eee,#ddd'})">${EMOJI[w.trade] || '🛠️'}</div>`;
   const canConfirm = S.user && S.user.role === 'customer' && !p.verified;
@@ -146,14 +147,14 @@ async function viewWorker(code) {
       <div style="flex:1;min-width:220px"><h1 style="margin:0">${esc(w.name)}</h1>
         <div>${EMOJI[w.trade] || ''} <b>${esc(tradeName(w.trade))}</b> · ${esc(w.city)} · ${w.experience_years} ${t('year')}</div>
         <div class="small mute">Worker ID: <b>${esc(w.code)}</b></div>
-        <div>${w.id_verified ? `<span class="chip g">✔ ${t('verified')}</span>` : '<span class="chip o">ID not verified</span>'}<span class="chip ${w.availability === 'available' ? 'b' : 'o'}">${t(w.availability)}</span><span class="chip">${esc(w.work_type)}</span></div>
+        <div>${w.id_verified ? `<span class="chip g">✔ ${t('verified')}</span>` : '<span class="chip o">ID not verified</span>'}${w.skill_checked ? '<span class="chip g">🎓 Skill-checked</span>' : ''}<span class="chip ${w.availability === 'available' ? 'b' : 'o'}">${t(w.availability)}</span><span class="chip">${esc(w.work_type)}</span></div>
         <p>${esc(w.bio)}</p><div>${(w.skills || []).map(s => `<span class="chip">${esc(s)}</span>`).join('')}</div></div>
       <div class="center"><img class="qr" src="/api/workers/${esc(w.code)}/qr.svg" alt="QR code for ${esc(w.name)}"><div class="small mute">${t('scan')}</div></div>
     </div>
     <div class="row noprint" style="margin-top:10px">
       <a class="btn sm alt" href="#/card/${esc(w.code)}">🪪 ${t('id_card')}</a><button class="btn sm ghost" data-act="share" data-id="${esc(w.code)}">↗ ${t('share')}</button>
       ${!own ? (S.user ? `<button class="btn sm" data-act="show-contact">📞 ${t('contact')}</button>` : `<a class="btn sm" href="#/login">📞 ${t('contact')}</a>`) : ''}
-      ${own ? `<button class="btn sm ghost" data-act="toggle-avail">${w.availability === 'available' ? '⏸ ' + t('busy') : '▶ ' + t('available')}</button><a class="btn sm ghost" href="#/setup">✏️ Edit</a>${!w.id_verified ? '<button class="btn sm good" data-act="show-verify">✔ Verify my ID</button>' : ''}` : ''}
+      ${own ? `<button class="btn sm ghost" data-act="toggle-avail">${w.availability === 'available' ? '⏸ ' + t('busy') : '▶ ' + t('available')}</button><a class="btn sm ghost" href="#/setup">✏️ Edit</a>${!w.id_verified ? '<button class="btn sm good" data-act="show-verify">✔ Verify my ID</button>' : ''}${!w.skill_checked ? '<a class="btn sm good" href="#/quiz">🎓 Take skill check</a>' : ''}` : ''}
     </div>
     <div id="contactbox" hidden class="note" style="margin-top:10px">
       ${S.user && !own ? `<b>${esc(w.name)}: ${esc(w.phone || '')}</b>
@@ -171,8 +172,21 @@ async function viewWorker(code) {
       <div><label>${t('title')}</label><input name="title" required minlength="3" maxlength="80"></div>
       <div><label>${t('desc')} <button type="button" class="btn sm ghost" data-act="ai-caption">✨ AI help</button></label><textarea name="description" maxlength="500" placeholder="What did you do? Size, materials, days taken."></textarea></div>
       <div class="grid2"><div><label>${t('before')}</label><input type="file" name="before_f" accept="image/*"></div><div><label>${t('after')}</label><input type="file" name="after_f" accept="image/*" capture="environment"></div></div>
+      <div><label>🎬 Short video (optional, MP4/WebM, max 8 MB)</label><input type="file" name="video_f" accept="video/mp4,video/webm"></div>
       <button class="btn">${t('save')}</button></form></details>` : ''}
-  <div class="grid">${w.projects.length ? w.projects.map(p => projectBlock(p, own, w)).join('') : '<p class="mute">No projects yet.</p>'}</div>`);
+  <div class="grid">${w.projects.length ? w.projects.map(p => projectBlock(p, own, w)).join('') : '<p class="mute">No projects yet.</p>'}</div>
+  <h2>📒 Work history (${w.history.length})</h2>
+  ${w.history.length ? `<div class="card">${w.history.map(h => `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>${EMOJI[h.trade] || ''} ${esc(h.job_title)}</b> <span class="chip g">✔ Completed</span><div class="small mute">${esc(h.by)} · ${esc(h.city)} · ${h.days || '?'} days · ${fmtDate(h.date)}${h.rating ? ' · ' + '★'.repeat(h.rating) : ''}</div></div>`).join('')}</div>`
+    : '<p class="mute">Jobs completed through KAAM-SETU appear here as a verified employment record.</p>'}`);
+}
+
+async function viewQuiz() {
+  if (!S.user || S.user.role !== 'worker') return go('#/login');
+  const z = await api('/quiz');
+  app(`<h1>🎓 Skill check: ${esc(tradeName(z.trade))}</h1><p class="mute">4 practical questions. Get 3 right to earn the Skill-checked badge (+10 trust points).</p>
+  <form class="f" data-form="quiz" style="max-width:640px">${z.questions.map((x, i) => `<fieldset class="card" style="border:1px solid var(--line)"><legend><b>${i + 1}. ${esc(x.q)}</b></legend>
+    ${x.options.map((o, k) => `<label style="font-weight:500"><input type="radio" name="q${i}" value="${k}" required> ${esc(o)}</label>`).join('')}</fieldset>`).join('')}
+    <button class="btn">Submit answers</button></form>`);
 }
 
 async function viewCard(code) {
@@ -292,11 +306,13 @@ async function viewJob(id) {
       <h2>✨ AI suggested workers</h2><div class="grid">${(j.suggested || []).map(s => workerCard(s.worker, `<div class="small">${matchChip(s.match)}</div>`)).join('') || '<p class="mute">None found.</p>'}</div>`;
   } else if (S.user?.role === 'worker') {
     body += `<div class="card" style="margin-top:12px"><h3>Your match</h3><p>${matchChip(j.match)}</p>${j.my_application ? `<span class="chip b">${t('applied')}: ${esc(j.my_application.status)}</span>`
-      : j.status === 'open' ? `<form class="f" data-form="apply" data-id="${esc(j.id)}"><input name="note" maxlength="200" placeholder="Short note (optional)"><button class="btn">${t('apply')}</button></form>` : ''}</div>`;
+      : j.status === 'open' ? `<form class="f" data-form="apply" data-id="${esc(j.id)}"><input name="note" maxlength="200" placeholder="Short note (optional)"><button class="btn">${t('apply')}</button></form>` : ''}
+      <details style="margin-top:10px"><summary class="small">⚠️ Report this job (unsafe, unpaid, fake)</summary>
+        <form class="f" data-form="report" data-id="${esc(j.id)}" style="margin-top:6px"><select name="reason"><option value="unsafe">Unsafe site</option><option value="unpaid">Payment not made</option><option value="low_wage">Wage too low</option><option value="fake">Fake or misleading</option><option value="harassment">Harassment</option></select><button class="btn sm bad">Send report</button></form></details></div>`;
   } else if (!S.user) body += `<p><a class="btn" href="#/login">${t('login')}</a></p>`;
   app(`<a href="#/jobs">← ${t('jobs')}</a><div class="card" style="margin-top:8px"><h1>${EMOJI[j.trade] || ''} ${esc(j.title)}</h1>
     <div class="mute">${esc(j.owner_name)} (${esc(j.owner_kind)}) · ${esc(j.city)} · ${j.duration_days || '?'} days</div>
-    <p><b style="font-size:1.3rem">${j.budget_per_day ? '₹' + j.budget_per_day + t('per_day') : 'Budget: discuss'}</b></p><div>${wageChip(j.wage_check)} <span class="chip">💰 ${esc(j.payment_terms)}</span> ${j.safety_gear ? '<span class="chip g">🦺 Safety gear provided</span>' : '<span class="chip o">No safety gear stated</span>'}</div>
+    <p><b style="font-size:1.3rem">${j.budget_per_day ? '₹' + j.budget_per_day + t('per_day') : 'Budget: discuss'}</b></p><div>${wageChip(j.wage_check)} ${j.reports >= 3 ? '<span class="chip r">🚩 Reported by workers</span>' : ''}<span class="chip">💰 ${esc(j.payment_terms)}</span> ${j.safety_gear ? '<span class="chip g">🦺 Safety gear provided</span>' : '<span class="chip o">No safety gear stated</span>'}</div>
     <p>${esc(j.description)}</p></div>${body}`);
 }
 
@@ -337,6 +353,7 @@ async function route() {
     else if (v === 'w' && m[1]) await viewWorker(m[1]);
     else if (v === 'card' && m[1]) await viewCard(m[1]);
     else if (v === 'compare') await viewCompare();
+    else if (v === 'quiz') await viewQuiz();
     else if (v === 'login') viewLogin();
     else if (v === 'join') viewJoin(params);
     else if (v === 'setup') viewSetup();
@@ -354,6 +371,12 @@ async function upload(file) {
   const url = URL.createObjectURL(file);
   const data = await new Promise((res, rej) => { const i = new Image(); i.onload = () => { const s = Math.min(1, 900 / Math.max(i.width, i.height)); const c = document.createElement('canvas'); c.width = Math.round(i.width * s); c.height = Math.round(i.height * s); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', .8)); }; i.onerror = () => rej(new Error('Could not read image')); i.src = url; });
   URL.revokeObjectURL(url);
+  return (await api('/upload', 'POST', { data })).url;
+}
+async function uploadVideo(file) {
+  if (!file || !file.size) return '';
+  if (file.size > 8 * 1024 * 1024) throw new Error('Video is larger than 8 MB. Record a shorter clip.');
+  const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('Could not read video')); r.readAsDataURL(file); });
   return (await api('/upload', 'POST', { data })).url;
 }
 async function afterAuth(res) {
@@ -378,11 +401,19 @@ const FORMS = {
   async project(f, d) {
     const btn = f.querySelector('button.btn:last-of-type'); btn.disabled = true;
     try {
-      const before = await upload(f.before_f.files[0]); const after = await upload(f.after_f.files[0]);
-      await api('/projects', 'POST', { title: d.title, description: d.description, before, after, tags: S.captionTags || [] });
+      const before = await upload(f.before_f.files[0]); const after = await upload(f.after_f.files[0]); const video = await uploadVideo(f.video_f.files[0]);
+      await api('/projects', 'POST', { title: d.title, description: d.description, before, after, video, tags: S.captionTags || [] });
       S.captionTags = []; toast('Project added ✔'); route();
     } finally { btn.disabled = false; }
   },
+  async quiz(f) {
+    const answers = [...f.querySelectorAll('fieldset')].map((_, i) => Number(f.querySelector(`input[name=q${i}]:checked`)?.value));
+    const r = await api('/quiz', 'POST', { answers }); await loadMe();
+    app(`<div class="card center"><div style="font-size:3rem">${r.passed ? '🎉' : '📘'}</div><h1>${r.score}/${r.total}</h1>
+      <p>${r.passed ? 'Passed! Your profile now shows the Skill-checked badge.' : 'Not passed yet. You need 3 correct. You can try again after 10 minutes.'}</p>
+      <a class="btn" href="#/w/${esc(S.user.code)}">Back to my profile</a></div>`);
+  },
+  async report(f, d) { await api(`/jobs/${f.dataset.id}/report`, 'POST', d); toast('Report sent. Thank you for keeping work fair.'); route(); },
   async verify(f, d) { await api('/verify', 'POST', d); toast('ID verified ✔'); route(); },
   async enquire(f, d) { await api(`/workers/${f.dataset.id}/enquire`, 'POST', d); toast('Enquiry sent ✔'); f.reset(); },
   async postjob(f, d) { d.safety_gear = f.safety_gear.checked; d.skills = S.jobSkills || []; const j = await api('/jobs', 'POST', d); S.jobSkills = []; toast('Job posted ✔'); go('#/job/' + j.id); },
@@ -399,6 +430,14 @@ document.addEventListener('submit', async e => {
 const ACTS = {
   logout() { api('/auth/logout', 'POST', {}).catch(() => {}); S.token = ''; S.user = null; S.unread = 0; localStorage.removeItem('ks_token'); go('#/'); renderTop(); },
   mic(b) { toggleMic(b); },
+  nearme(b) {
+    if (!navigator.geolocation) return toast('Location is not available on this device.');
+    b.disabled = true; toast('Finding your location…');
+    navigator.geolocation.getCurrentPosition(pos => {
+      const f = b.closest('form'); f.lat.value = pos.coords.latitude.toFixed(4); f.lng.value = pos.coords.longitude.toFixed(4);
+      f.city.value = ''; f.sort.value = 'distance'; f.requestSubmit();
+    }, () => { b.disabled = false; toast('Location permission was denied. You can search by city instead.'); }, { timeout: 10000 });
+  },
   print() { window.print(); },
   'cmp-clear'() { S.compare = []; compareBar(); route(); },
   'show-contact'() { const b = $('#contactbox'); b.hidden = !b.hidden; },

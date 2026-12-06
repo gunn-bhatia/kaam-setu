@@ -12,7 +12,7 @@ DATA_DIR = os.path.join(ROOT, "data")
 DB_PATH = os.path.join(DATA_DIR, "db.json")
 LOCK = threading.RLock()
 
-COLLECTIONS = ["users", "projects", "jobs", "applications", "reviews", "notifications", "sessions"]
+COLLECTIONS = ["users", "projects", "jobs", "applications", "reviews", "notifications", "sessions", "reports"]
 
 
 def hash_pin(pin, salt=None):
@@ -86,6 +86,8 @@ class DB:
                 "code": code, "trade": tr, "city": city, "experience_years": yrs, "skills": sk,
                 "availability": av, "bio": bio, "id_verified": ver, "work_type": "daily wage",
             }
+        for uid in ("u_w0", "u_w3", "u_w5"):
+            self.d["users"][uid]["skill_checked"] = True
         customers = [("Neha Kulkarni", "9100000001", "customer", "Pune"), ("Skyline Builders", "9100000002", "contractor", "Pune")]
         for i, (n, ph, kind, city) in enumerate(customers):
             uid = f"u_c{i}"

@@ -85,3 +85,57 @@ def meta():
         "trades": {k: {"label": v["label"], "skills": v["skills"], "wage": v["wage"]} for k, v in TRADES.items()},
         "cities": {k: {"lat": v[0], "lng": v[1]} for k, v in CITIES.items()},
     }
+
+
+# Skill check: 4 practical questions per trade, pass mark 3/4. Answers stay on the server.
+# (q, [options], index of correct option)
+QUIZ = {
+    "mason": [
+        ("Which cement : sand ratio is common for brick wall plastering?", ["1:1", "1:4 to 1:6", "1:12", "Only cement"], 1),
+        ("Why is a brick wall wetted before plastering?", ["To make it heavier", "So it does not suck water from the mortar", "To change colour", "No reason"], 1),
+        ("A plumb bob is used to check:", ["Level of floor", "Vertical straightness", "Wall thickness", "Cement quality"], 1),
+        ("Curing of fresh concrete should continue for at least:", ["1 hour", "1 day", "7 days", "It is not needed"], 2),
+    ],
+    "carpenter": [
+        ("Which wood is more resistant to termites and weather?", ["Teak", "Pine softwood", "Cardboard", "Bamboo shoots"], 0),
+        ("A try square is used to check:", ["Colour", "Right angles (90°)", "Moisture", "Weight"], 1),
+        ("Before polishing wood you should first:", ["Sand the surface smooth", "Wet it with water", "Paint it", "Nothing"], 0),
+        ("Marine plywood is best for:", ["Wet areas like kitchen/bath", "Only decoration", "Roofing", "Nothing"], 0),
+    ],
+    "electrician": [
+        ("Before repairing a switch board you must:", ["Touch the wire to test", "Switch off the main supply/MCB", "Wear wet gloves", "Work fast"], 1),
+        ("The earth wire colour in India is usually:", ["Red", "Black", "Green / green-yellow", "Blue"], 2),
+        ("An MCB protects a circuit from:", ["Dust", "Overload and short circuit", "Low voltage only", "Noise"], 1),
+        ("A tester shows light on the 'neutral' wire. This means:", ["All is normal", "Possible wiring fault", "Wire is cold", "Bulb is new"], 1),
+    ],
+    "plumber": [
+        ("Teflon tape is used on threaded joints to:", ["Colour the pipe", "Seal and prevent leakage", "Cut the pipe", "Increase pressure"], 1),
+        ("Hot water lines should use:", ["Normal PVC", "CPVC or suitable hot-water pipe", "Cardboard pipe", "Any pipe"], 1),
+        ("A bathroom drain needs a slope so that:", ["Water flows out and does not collect", "It looks nice", "Pipe is cheaper", "No reason"], 0),
+        ("A trap (U-bend) under a basin prevents:", ["Water flow", "Foul gas from the drain entering the room", "Pipe rust", "Noise"], 1),
+    ],
+    "painter": [
+        ("Before painting a new wall you should apply:", ["Final coat only", "Putty and primer", "Water only", "Oil"], 1),
+        ("Damp or leaking walls should be:", ["Painted straight away", "Fixed (waterproofed) and dried first", "Covered with wallpaper", "Ignored"], 1),
+        ("Why are two coats of emulsion applied?", ["For even colour and coverage", "To waste paint", "To dry faster", "No reason"], 0),
+        ("Which tool gives a clean line near ceilings and frames?", ["Masking tape", "Hammer", "Saw", "Sand"], 0),
+    ],
+    "welder": [
+        ("You must always wear this while arc welding:", ["Sunglasses", "Welding helmet/shield with proper shade", "Nothing", "Cap only"], 1),
+        ("Welding near petrol or inflammable material is:", ["Fine", "Dangerous. Remove it first", "Faster", "Allowed at night"], 1),
+        ("MS stands for:", ["Mild Steel", "Metal Spark", "Multi Section", "Max Strength"], 0),
+        ("Slag on a welded joint should be:", ["Left as is", "Chipped off and cleaned", "Painted over", "Hidden"], 1),
+    ],
+    "tiler": [
+        ("Floor tiles are checked for level using:", ["Spirit level", "Thermometer", "Scale only", "Eye guess"], 0),
+        ("Spacers between tiles help to:", ["Keep even gaps for grouting", "Cut tiles", "Colour tiles", "Save cement"], 0),
+        ("Tiles should be soaked/wetted if they are:", ["Porous, as per type", "Never", "Always glass", "Only red"], 0),
+        ("Grout is filled after:", ["Adhesive/mortar has set", "Before laying", "Never", "At once, wet"], 0),
+    ],
+    "labourer": [
+        ("When lifting heavy loads you should:", ["Bend your back", "Bend knees, keep back straight", "Jerk it quickly", "Lift alone always"], 1),
+        ("On a construction site a helmet protects from:", ["Falling objects", "Rain only", "Sound", "Nothing"], 0),
+        ("Working on scaffolding, you should:", ["Check it is firm and use a harness if high", "Run on it", "Jump", "Ignore rules"], 0),
+        ("If a coworker is hurt, first:", ["Ignore", "Call for help / first aid and inform supervisor", "Go home", "Take photo only"], 1),
+    ],
+}
