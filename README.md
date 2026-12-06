@@ -26,6 +26,18 @@ Demo accounts (PIN `1234`): worker `9000000001`, customer `9100000001`.
 Optional: set `GEMINI_API_KEY` to use Gemini for text understanding. Without it, everything runs on the built-in offline engine.
 API smoke test (40 checks, server must be running): `python tests/smoke_test.py`
 
+## Screenshots
+
+| Home (desktop) | Worker profile and trust score |
+|---|---|
+| ![Home](docs/screenshots/1-home-desktop.png) | ![Profile](docs/screenshots/2-worker-profile-trust-score.png) |
+
+| Hindi, mobile | QR ID card | Fair-wage check (Marathi) |
+|---|---|---|
+| ![Hindi mobile](docs/screenshots/3-hindi-mobile-home.png) | ![QR card](docs/screenshots/4-qr-id-card.png) | ![Fair wage](docs/screenshots/5-fair-wage-job-marathi.png) |
+
+Demo video: _add your link here_ (script in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)). Submission text: [SUBMISSION.md](SUBMISSION.md).
+
 ## The idea: AI where it helps, humans where it matters
 
 | Problem | Our answer |
